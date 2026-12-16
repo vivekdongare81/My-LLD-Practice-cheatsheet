@@ -1,0 +1,55 @@
+#===== Designing an Online Shopping System
+
+ 1. Users browse and search a product catalog by name or category.
+ 2. Each product has stock; stock must never go negative, even when many buy the last units.
+ 3. Users add products to a cart and check out with a payment method.
+ 4. Discounts stack: buy X get Y, percentage off (with a cap), flat amount, coupon with a minimum.
+ 5. The order of stacking is fixed and clear; the bill shows every step.
+ 6. An order moves PENDING -> PLACED -> SHIPPED -> DELIVERED; it can be cancelled before shipping.
+ 7. Users get order tracking updates.
+
+#---- Core Requirements
+
+Catalog + search, Cart, Stock reservation (no oversell), Stacked discounts
+Checkout + payment, Order status, Order tracking
+
+#---- Core Entities
+
+User - id, name, Cart
+Product - id, name, Category, price
+Category - ELECTRONICS, FASHION, BOOKS
+Cart - <>OrderItems [add(), getItems(), clear()]
+OrderItem - Product, quantity
+Inventory - Map<productId, AtomicInteger> [addStock(), reserve(), release()]
+Order - id, User, <>OrderItems, totalPrice, OrderStatus [moveTo()]
+OrderStatus - PENDING, PLACED, SHIPPED, DELIVERED, CANCELLED [canMoveTo()]
+Bill - lines, total [applyDiscount()]
+<<Discount>> BuyXGetYDiscount PercentageDiscount FlatDiscount(also coupon with minAmount)
+<<PaymentStrategy>> UpiPayment
+<<OrderObserver>>
+OutOfStockException
+ShoppingService - instance, <>Users, <>Products, <>Orders, <>Coupons, <>StoreDiscounts, Inventory
+ [registerUser(), addProduct(), searchProducts(), addToCart(), priceCart(), checkout(), updateOrderStatus()]
+
+#---- Design Patterns
+
+Singleton - ShoppingService
+Strategy  - Discount types, PaymentStrategy
+Chain     - discounts sorted by stage, each gets the running total left by the one before
+            (stage 1 item offers -> 2 percentage -> 3 flat / coupon; total never below 0)
+Observer  - OrderObserver for order tracking
+
+#---- Concurrency
+
+Shared: product stock. Inventory.reserve() is a compare-and-set loop on an AtomicInteger:
+read stock, give up if too low, else CAS(current, current - qty). No lock, never negative.
+Checkout reserves every line or none (rolls back on the first failure); a failed payment
+or a cancel releases the stock.
+Cart and Order methods are synchronized; maps are ConcurrentHashMap.
+
+#---- Extensions
+
+Reservation with a timeout (hold stock during payment, release if not paid)
+Discount rules engine (exclusive discounts, best-of instead of stacking)
+Product factory per category, reviews, wishlist, delivery options as a strategy
+BigDecimal for money

@@ -1,0 +1,46 @@
+#===== Designing a Key-Value Store
+
+ 1. The store should support put(key, value), get(key), delete(key) and size() for any key/value type.
+ 2. A key can be stored with a TTL; after it expires, get() must not return it.
+ 3. Expired keys should be removed even if nobody reads them again.
+ 4. The store has a fixed capacity; when full, a key is evicted by a configurable policy (LRU, LFU).
+ 5. The store should track hits, misses, evictions and expirations.
+ 6. Many threads can read and write at the same time.
+
+#---- Core Requirements
+
+generic put / get / delete / size
+TTL with lazy expiry + background sweeper
+capacity + pluggable eviction
+stats
+thread safe
+
+#---- Core Entities
+
+KeyValueStore<K,V> - Map<K, StoreEntry<V>>, capacity, EvictionPolicy, TimeSource, StoreStats, sweeper
+StoreEntry<V> - value, expiresAtMillis (immutable)
+<<EvictionPolicy>> LRUEvictionPolicy LFUEvictionPolicy
+StoreStats - hits, misses, evictions, expirations (LongAdder)
+<<TimeSource>> SystemTimeSource ManualTimeSource
+StoreClosedException
+
+#---- Design Patterns
+
+Strategy - EvictionPolicy: LRU (LinkedHashSet order) or LFU (freq -> keys buckets, O(1))
+Builder  - KeyValueStore.Builder for optional capacity / policy / clock / sweep interval
+
+#---- Concurrency
+
+data map + eviction policy - one ReentrantLock guards both, because every get() changes the
+                             LRU/LFU order (a read is also a write), so a read-write lock would not help
+sweeper   - single daemon ScheduledExecutorService thread, takes the same lock, stopped in close()
+stats     - LongAdder counters, updated without the lock
+closed    - volatile flag; any call after close() throws StoreClosedException
+
+#---- Extensions
+
+Lock striping   - N segments, each with its own map, policy and lock (higher throughput, LRU per segment)
+Cheaper sweeper - min-heap by expiry, or sample random keys like Redis, instead of a full scan
+Persistence     - append-only log of writes replayed on start, or periodic snapshots
+Eviction listener - callback on evict/expire so callers can write back to a database
+More policies   - FIFO, random, size-aware eviction by plugging a new EvictionPolicy

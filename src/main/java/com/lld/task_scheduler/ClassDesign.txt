@@ -1,0 +1,56 @@
+#===== Designing a Task Scheduler
+
+ 1. Users can schedule a one-time task to run after a delay.
+ 2. Users can schedule recurring tasks at a fixed rate or with a fixed delay between runs.
+ 3. Each task has a priority; among tasks due at the same time, higher priority runs first.
+ 4. A scheduled or recurring task can be cancelled.
+ 5. Tasks run on a pool of worker threads.
+ 6. A failed task is retried by a retry policy (fixed delay or exponential backoff), then marked FAILED.
+ 7. Each task has a status: SCHEDULED, RUNNING, COMPLETED, FAILED, CANCELLED.
+ 8. The scheduler shuts down gracefully: running tasks finish, pending ones are cancelled.
+
+#---- Core Requirements
+
+one-time / fixed-rate / fixed-delay
+priority among due tasks
+cancel
+worker pool
+retry policy
+task status
+graceful shutdown
+
+#---- Core Entities
+
+TaskScheduler - DelayQueue waiting, PriorityBlockingQueue ready, Map<id, task>, dispatcher, workers
+ScheduledTask implements Delayed - id, name, action, type, period, priority, retryPolicy, status, nextRunAt, runs
+<<RetryPolicy>> FixedRetryPolicy ExponentialBackoffRetryPolicy
+TaskType - ONE_TIME FIXED_RATE FIXED_DELAY
+TaskStatus - SCHEDULED RUNNING COMPLETED FAILED CANCELLED
+Priority - HIGH MEDIUM LOW
+
+#---- Flow
+
+schedule -> DelayQueue (ordered by time) -> dispatcher takes due task -> ready queue (ordered by priority)
+-> worker runs it -> recurring/retry: set nextRunAt and put back in DelayQueue, else COMPLETED/FAILED
+
+#---- Design Patterns
+
+Strategy          - RetryPolicy: fixed or exponential backoff, plugged per task
+Producer-Consumer - dispatcher produces due tasks into the ready queue, workers consume them
+State             - TaskStatus transitions guarded by compare-and-set
+
+#---- Concurrency
+
+waiting / ready queues - DelayQueue and PriorityBlockingQueue are thread safe and blocking
+task status            - AtomicReference + compareAndSet: cancel() and a worker's start race, exactly one wins;
+                         a task cancelled while running is not rescheduled (RUNNING -> SCHEDULED CAS fails)
+tasks map              - ConcurrentHashMap for lookup by id
+threads                - daemon dispatcher + workers; shutdown stops intake, cancels pending, joins workers
+
+#---- Extensions
+
+Persistence     - store tasks in a database so they survive a restart
+Cron expressions - a Trigger interface (cron / fixed-rate) that computes nextRunAt
+Distributed     - many nodes pull from a shared queue; a lease/lock per task so one node runs it
+Timeouts        - run the action through a Future and cancel it after a max duration
+Dependencies    - run task B only after task A completes (DAG of tasks)

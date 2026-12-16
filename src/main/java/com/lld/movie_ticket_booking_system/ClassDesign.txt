@@ -1,0 +1,50 @@
+#===== Designing a Movie Ticket Booking System
+
+ 1. Theaters in many cities run shows of movies; each show has its own seats.
+ 2. Seats have types (REGULAR, PREMIUM); price depends on seat type and weekday/weekend.
+ 3. Users search shows by city and movie, then pick seats.
+ 4. Picked seats are held for a few minutes while the user pays, then the booking is confirmed.
+ 5. A hold that is not paid in time expires and the seats go back on sale.
+ 6. Two users must never book the same seat, even when they click at the same moment.
+ 7. Users can cancel; people watching the show are told seats are free.
+
+#---- Core Requirements
+
+Search shows, Hold seats (all or nothing) -> Confirm -> Pay
+Hold timeout, Pricing strategy, Cancel, No double booking
+
+#---- Core Entities
+
+User, Movie, Theater (name, city)
+Show - Movie, Theater, startTime, <>Seats
+Seat - id, SeatType, SeatStatus, bookingId, holdExpiresAt [tryHold(), book(), release()]
+SeatType - REGULAR, PREMIUM
+SeatStatus - AVAILABLE, HELD, BOOKED
+Booking - id, User, Show, <>Seats, totalPrice, BookingStatus
+BookingStatus - PENDING, CONFIRMED, CANCELLED, EXPIRED
+<<PricingStrategy>> WeekendPricingStrategy
+<<PaymentStrategy>> UpiPayment
+<<SeatAvailabilityObserver>>
+SeatNotAvailableException
+MovieBookingService - instance, <>Shows, <>Bookings, <>Observers
+ [searchShows(), holdSeats(), confirmBooking(), cancelBooking()]
+
+#---- Design Patterns
+
+Singleton - MovieBookingService (double checked locking)
+Strategy  - PricingStrategy (seat type + weekend), PaymentStrategy
+Observer  - SeatAvailabilityObserver on cancel
+
+#---- Concurrency
+
+Shared: Seat. All Seat methods are synchronized, the seat is the lock.
+Multi-seat hold: hold seats one by one in sorted order, roll back on the first failure.
+An expired hold counts as AVAILABLE inside the seat lock, so no sweeper is needed.
+confirm / cancel run under synchronized(booking) so one booking can't be confirmed twice.
+
+#---- Extensions
+
+Screens with a seat layout reused by many shows
+Sweeper (ScheduledExecutorService) to mark old PENDING bookings EXPIRED and notify
+Distributed hold: Redis SET seatKey NX PX ttl
+Refund flow, coupons as a PricingStrategy decorator

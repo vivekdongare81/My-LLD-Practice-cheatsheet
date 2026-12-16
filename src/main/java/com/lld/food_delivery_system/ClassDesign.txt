@@ -1,0 +1,52 @@
+#===== Designing a Food Delivery Service
+
+ 1. Customers browse restaurants and order menu items, paying online.
+ 2. An order moves PENDING -> CONFIRMED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED.
+ 3. A customer can cancel only before the restaurant starts PREPARING.
+ 4. When the restaurant confirms, the system assigns a delivery agent (nearest free agent).
+ 5. If no agent is free, the order waits; the next freed agent picks it up.
+ 6. An agent carries only one order at a time, even when many orders are confirmed together.
+ 7. Customer, restaurant and agent are notified on every status change.
+
+#---- Core Requirements
+
+Place order + payment, Order state machine, Cancel before PREPARING
+Agent assignment strategy + waiting queue, One order per agent, Notifications
+
+#---- Core Entities
+
+Customer - id, name
+Restaurant - id, name, location, <>Items(menu) [addItem(), getItem()]
+Item - id, name, price, available
+OrderItem - Item, quantity
+Order - id, Customer, Restaurant, <>OrderItems, total, OrderStatus, DeliveryAgent [moveTo()]
+OrderStatus - PENDING, CONFIRMED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED [canMoveTo()]
+DeliveryAgent - id, name, location, AtomicReference currentOrderId [tryAssign(), release()]
+Location (record)
+<<PaymentStrategy>> UpiPayment
+<<AssignmentStrategy>> NearestAgentStrategy
+<<OrderObserver>>
+FoodDeliveryService - instance, <>Customers, <>Restaurants, <>Agents, <>Orders, waitingForAgent
+ [registerCustomer(), registerRestaurant(), registerAgent(), placeOrder(), updateOrderStatus(),
+  cancelOrder(), assignAgent(), releaseAgent()]
+
+#---- Design Patterns
+
+Singleton - FoodDeliveryService (holder class idiom, lazy and thread safe)
+State     - OrderStatus transition table (EnumMap-like Map of allowed next states)
+Strategy  - PaymentStrategy, AssignmentStrategy (nearest agent)
+Observer  - OrderObserver for customer / restaurant / agent updates
+
+#---- Concurrency
+
+Shared: DeliveryAgent. tryAssign() is compareAndSet(null, orderId), so an agent can never
+hold two orders; the strategy only ranks, the CAS decides. A loser tries the next agent.
+Order: moveTo() is synchronized, so cancel and PREPARING can't both win.
+waitingForAgent: ConcurrentLinkedQueue; maps: ConcurrentHashMap; observers: CopyOnWriteArrayList.
+
+#---- Extensions
+
+Order batching (one agent, two orders from the same restaurant)
+Agent accept / reject with timeout, live location tracking
+Periodic re-dispatch of waiting orders (an agent may come online without a release event)
+Refunds, coupons, ratings, restaurant search by cuisine / distance

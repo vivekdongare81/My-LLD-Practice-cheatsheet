@@ -1,0 +1,62 @@
+#===== Designing a Rate Limiter
+
+ 1. The system should limit how many requests a client can make in a time period.
+ 2. Limits are tracked per client key (user id, API key or IP); one client must not affect another.
+ 3. It should support several algorithms: token bucket, fixed window, sliding-window log, sliding-window counter.
+ 4. The algorithm and its limits come from a config (limit + window, or capacity + refill rate).
+ 5. Different clients can have different limits (e.g. a premium tier).
+ 6. A service exposes allowRequest(clientId) -> true/false, or throws when the caller wants to fail fast.
+ 7. Many threads hit the limiter at once; the limit must never be exceeded under concurrency.
+ 8. Time must be injectable so the logic can be tested without sleeping.
+
+#---- Core Requirements
+
+allowRequest(clientId)
+per client limiter
+pluggable algorithms
+config driven creation
+tier overrides per client
+thread safe, exact under concurrency
+injectable clock
+
+#---- Core Entities
+
+RateLimiterService - Map<clientId, RateLimiter>, Map<clientId, RateLimitConfig> overrides
+<<RateLimiter>> TokenBucketLimiter FixedWindowLimiter SlidingWindowLogLimiter SlidingWindowCounterLimiter
+RateLimiterFactory - create(config, clock)
+RateLimitConfig - type, limit, windowMillis, refillPerSecond
+AlgorithmType - TOKEN_BUCKET FIXED_WINDOW SLIDING_WINDOW_LOG SLIDING_WINDOW_COUNTER
+<<TimeSource>> SystemTimeSource ManualTimeSource
+RateLimitExceededException
+
+#---- Algorithms (trade-offs)
+
+TokenBucket          - O(1), allows bursts up to capacity then a steady rate, lazy refill from elapsed time
+FixedWindow          - O(1), simplest, but up to 2x limit around a window boundary
+SlidingWindowLog     - exact, but stores one timestamp per accepted request (O(limit) per key)
+SlidingWindowCounter - O(1), smooths the boundary using a weighted previous window, approximate
+
+#---- Design Patterns
+
+Strategy - RateLimiter interface, one impl per algorithm, chosen by config
+Factory  - RateLimiterFactory builds the right limiter from RateLimitConfig
+Static factory methods - RateLimitConfig.tokenBucket(...), fixedWindow(...) so each algorithm only takes valid fields
+No Singleton on purpose - the service takes its config and clock in the constructor, so tests can build many
+
+#---- Concurrency
+
+limiters map    - ConcurrentHashMap.computeIfAbsent, so exactly one limiter is created per client key
+limiter state   - each limiter's tryAcquire() is synchronized on the limiter itself = a per-key lock;
+                  different clients never block each other, no global lock
+clientConfigs   - ConcurrentHashMap; changing a tier removes the old limiter, rebuilt on next request
+ManualTimeSource - AtomicLong, safe to read from many threads
+Demo            - 10 threads x 20 requests on one key with limit 50 -> exactly 50 allowed for every algorithm
+
+#---- Extensions
+
+Idle key cleanup    - limiters map grows with clients; store lastAccess and sweep idle keys (or use a TTL cache)
+Distributed limiter - keep counters in a shared store with an atomic script (check + increment in one step)
+Retry-After header  - return a decision object (allowed, remaining, retryAfterMillis) instead of boolean
+Lock-free bucket    - AtomicLong + CAS loop instead of synchronized when one key is very hot
+Rules per endpoint  - key = clientId + ":" + endpoint, config looked up from a rules table
+Weighted requests   - tryAcquire(permits) so an expensive call costs more than one token

@@ -1,0 +1,63 @@
+#===== Designing a Notification System
+
+ 1. The system sends notifications over multiple channels: email, SMS and push.
+ 2. Users choose which channels they want (opt in / opt out per channel).
+ 3. Messages are built from templates with placeholders like {name} and {orderId}.
+ 4. Business services (orders, payments) publish events; the notification system reacts to them.
+ 5. Notifications have a priority; urgent ones must not wait behind normal ones.
+ 6. Sending is asynchronous; a failed send is retried with backoff, then marked FAILED.
+ 7. The status of every notification (PENDING, RETRYING, SENT, FAILED) can be checked.
+
+#---- Core Requirements
+
+multiple channels
+user preferences
+templates
+event driven (publish / subscribe)
+priority
+async send + retry with backoff
+delivery status tracking
+
+#---- Core Entities
+
+NotificationService implements EventListener - channels, users, templates, notifications, executors per priority
+<<NotificationChannel>> EmailChannel SmsChannel PushChannel
+ChannelFactory - create(ChannelType)
+ChannelType - EMAIL SMS PUSH
+User - id, name, addresses per channel, optedIn channels
+NotificationTemplate - body [render(values)]
+Notification - id, userId, channel, message, priority, status, attempts
+DeliveryStatus - PENDING RETRYING SENT FAILED
+Priority - HIGH NORMAL
+EventBus - Map<EventType, List<EventListener>> [subscribe(), publish()]
+<<EventListener>> NotificationService
+Event - type, userId, data, priority
+EventType - ORDER_SHIPPED PAYMENT_FAILED
+OrderService - publishes events
+ChannelUnavailableException
+
+#---- Design Patterns
+
+Strategy - NotificationChannel, one impl per channel, picked per user preference
+Factory  - ChannelFactory builds a channel from ChannelType
+Observer - EventBus: OrderService publishes, NotificationService subscribes; neither knows the other
+Template (text) - NotificationTemplate fills placeholders from event data
+
+#---- Concurrency
+
+executors     - one fixed pool per priority, so HIGH sends never queue behind NORMAL ones
+notifications - ConcurrentSkipListMap (thread safe, ordered by id for the report)
+users / templates - ConcurrentHashMap; user opt-ins in a concurrent set
+Notification  - status/attempts volatile; each notification is written by one worker only
+EventBus      - ConcurrentHashMap + CopyOnWriteArrayList (subscribe is rare, publish is frequent)
+shutdown      - executor shutdown + awaitTermination, so queued sends finish before the report
+
+#---- Extensions
+
+Scheduled retry   - put the retry on a delay queue instead of sleeping in the worker thread
+Dead letter queue - FAILED notifications go to a DLQ for later replay
+Rate limit per user - cap messages per user per hour, quiet hours
+Fallback channel  - if SMS fails, try push
+Preferences per event type - e.g. marketing only by email, alerts on all channels
+Message broker    - replace EventBus with a real queue so services run in separate processes
+Idempotency key   - avoid sending the same event twice on producer retries

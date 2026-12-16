@@ -1,0 +1,57 @@
+#===== Designing a Ride Sharing Service
+
+ 1. Riders request a ride from a pickup to a drop location.
+ 2. Drivers share their live location; the system finds available drivers nearby.
+ 3. Matching is pluggable: nearest driver, or best rated driver.
+ 4. Fare = base + per km, times a surge multiplier when demand is high.
+ 5. A trip moves REQUESTED -> ACCEPTED -> IN_PROGRESS -> COMPLETED, or gets CANCELLED before it starts.
+ 6. Illegal moves (complete before start, cancel after start) are rejected.
+ 7. Rider and driver get trip updates.
+ 8. A driver can never be given two trips at once, even when many riders request together.
+
+#---- Core Requirements
+
+Nearby drivers (grid index), Matching strategy, Fare strategy
+Trip state machine, Trip updates, No double assignment of a driver
+
+#---- Core Entities
+
+Location (record) - lat, lon [distanceKm()]
+Rider - id, name
+Driver - id, name, rating, location, AtomicReference<DriverStatus> [tryAssign(), release()]
+DriverStatus - AVAILABLE, BUSY
+Trip - id, Rider, Driver, source, destination, fare, TripStatus [moveTo(), assignDriver()]
+TripStatus - REQUESTED, ACCEPTED, IN_PROGRESS, COMPLETED, CANCELLED [canMoveTo()]
+GridIndex - Map<cell, Set<driverId>> [add(), move(), nearby()]
+<<MatchingStrategy>> NearestDriverStrategy BestRatedDriverStrategy
+<<FareStrategy>> SurgeFareStrategy
+<<TripObserver>>
+NoDriverAvailableException
+RideSharingService - instance, <>Riders, <>Drivers, <>Trips, GridIndex, <>Observers
+ [registerRider(), registerDriver(), updateDriverLocation(), requestRide(), startTrip(),
+  completeTrip(), cancelTrip()]
+
+#---- Design Patterns
+
+Singleton - RideSharingService
+Strategy  - MatchingStrategy (nearest / best rated), FareStrategy (base + km + surge)
+State     - TripStatus.canMoveTo() as the transition table
+Observer  - TripObserver for rider / driver updates
+GeoHashing (simple grid) - GridIndex for nearby search
+
+#---- Concurrency
+
+Shared: Driver availability. tryAssign() is a compare-and-set AVAILABLE -> BUSY, so only one
+request wins a driver. The strategy only ranks drivers; the service tries the CAS on each in order
+and moves on if someone else got him first.
+Trip: moveTo() is synchronized, so cancel and start on the same trip can't both win;
+the driver is released only by the move that reaches COMPLETED / CANCELLED.
+Grid cells: ConcurrentHashMap of concurrent sets (a moving driver may briefly be in no cell; fine,
+availability is re-checked by the CAS).
+
+#---- Extensions
+
+Real geohash / H3 cells and a ring search that widens until enough drivers are found
+Surge per cell from requests / free drivers
+Driver accept / reject with timeout, then offer to the next driver
+Payment strategy, ratings after the trip, ride types (bike, auto, sedan) with own fare

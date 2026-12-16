@@ -38,13 +38,15 @@ A curated list of system design case studies and class entities cheatsheet imple
 31. Design Online Stock Brokerage System - **Grow**          `#Factory #Strategy #Observer`
 32. Design Music Streaming Service - **Spotify**   `#Observer #Caching #Strategy`
 33. Design Online Food Delivery Service - **Zomato** `#Strategy #Factory #Observer`
+34. Design a **Rate Limiter**                        `#Strategy #Factory`
+35. Design a **Key-Value Store** (cache with TTL)     `#Strategy #Builder`
+36. Design a **Task Scheduler**                       `#Strategy #ProducerConsumer #State`
+37. Design a **Notification System**                  `#Strategy #Factory #Observer`
 
 To be continued....
 
 xx. Design **URL Shortener**  
-xx. Design **Rate Limiter** (e.g., Token Bucket)  
 xx. Design Inventory Management System  
-xx. Design **Notification System ** 
 xx. Design Text Editor with Formatting  
 xx. Design In-Memory Virtual File System  
 xx. Design Chat Application  
@@ -52,7 +54,6 @@ xx. Design Recipe Manager
 xx. Design Bank Account Class  
 xx. Design Mini File Sharing App (mini-Dropbox)  
 xx. Design Auto-Complete Feature (search suggestions)  
-xx. Design Key-Value Data Store (cache)  
 xx. Design Banking Notification/Alert System  
 xx. Design Board/Card Game (Poker/Boggle)  
 xx. Design Email Service or Mailing System  
@@ -235,6 +236,24 @@ xx. Design OTP Generator & Validator
 `#Strategy - DeliveryAssignment`  
 `#Factory - Order/Restaurant/UserFactory`  
 `#Observer - Real-Time Tracking`  
+
+34. Design a Rate Limiter  
+`#Strategy - TokenBucket / FixedWindow / SlidingWindowLog / SlidingWindowCounter`  
+`#Factory - RateLimiterFactory builds a limiter from RateLimitConfig`  
+
+35. Design a Key-Value Store  
+`#Strategy - EvictionPolicy (LRU/LFU)`  
+`#Builder - KeyValueStore.Builder (capacity, policy, clock, sweep interval)`  
+
+36. Design a Task Scheduler  
+`#Strategy - RetryPolicy (Fixed/ExponentialBackoff)`  
+`#ProducerConsumer - Dispatcher -> ready queue -> workers`  
+`#State - TaskStatus transitions with compare-and-set`  
+
+37. Design a Notification System  
+`#Strategy - NotificationChannel (Email/SMS/Push)`  
+`#Factory - ChannelFactory`  
+`#Observer - EventBus (OrderService publishes, NotificationService subscribes)`  
 
 
 
@@ -858,10 +877,76 @@ notifyCustomer(), notifyRestaurant(), notifyDeliveryAgent() ]
 
 ======================================================================
 
-34. Design Parking Lot
-35. Design Parking Lot
-36. Design Parking Lot
-37. Design Parking Lot
+34. Design a Rate Limiter
+
+@RateLimiterService - defaultConfig, TimeSource, <>clientConfigs, <>limiters (ConcurrentHashMap per client key)
+[allowRequest(clientId), enforce(clientId), setClientConfig(clientId, config)]
+@I<RateLimiter> - [tryAcquire()]  // synchronized per instance = per-key lock
+@TokenBucketLimiter - capacity, refillPerMilli, tokens, lastRefillMillis
+@FixedWindowLimiter - limit, windowMillis, windowStart, count
+@SlidingWindowLogLimiter - limit, windowMillis, Deque<Long> log
+@SlidingWindowCounterLimiter - limit, windowMillis, currentWindowStart, currentCount, previousCount
+@RateLimiterFactory - [create(config, clock)]
+@RateLimitConfig - type, limit, windowMillis, refillPerSecond
+@AlgorithmType - TOKEN_BUCKET, FIXED_WINDOW, SLIDING_WINDOW_LOG, SLIDING_WINDOW_COUNTER
+@I<TimeSource> - [nowMillis()]  SystemTimeSource, ManualTimeSource
+@RateLimitExceededException
+----------------------
+Strategy
+Factory
+
+======================================================================
+
+35. Design a Key-Value Store
+
+@KeyValueStore<K,V> - capacity, <>data, EvictionPolicy, TimeSource, StoreStats, ReentrantLock, sweeper
+[put(key, value, ttl), get(key): Optional, delete(key), size(), close()]
+@StoreEntry<V> - value, expiresAtMillis
+@I<EvictionPolicy> - [onPut(), onAccess(), onRemove(), evict()]  LRUEvictionPolicy, LFUEvictionPolicy
+@StoreStats - hits, misses, evictions, expirations
+@I<TimeSource> - SystemTimeSource, ManualTimeSource
+@StoreClosedException
+----------------------
+Strategy
+Builder
+
+======================================================================
+
+36. Design a Task Scheduler
+
+@TaskScheduler - DelayQueue waiting, PriorityBlockingQueue ready, <>tasks, dispatcher, workers
+[scheduleOnce(), scheduleAtFixedRate(), scheduleWithFixedDelay(), cancel(id), shutdown()]
+@ScheduledTask (Delayed) - id, name, action, TaskType, period, Priority, RetryPolicy, TaskStatus, nextRunAt, runs
+@I<RetryPolicy> - [shouldRetry(), delayMillis()]  FixedRetryPolicy, ExponentialBackoffRetryPolicy
+@TaskType - ONE_TIME, FIXED_RATE, FIXED_DELAY
+@TaskStatus - SCHEDULED, RUNNING, COMPLETED, FAILED, CANCELLED
+@Priority - HIGH, MEDIUM, LOW
+----------------------
+Strategy
+Producer-Consumer
+State
+
+======================================================================
+
+37. Design a Notification System
+
+@NotificationService (EventListener) - <>channels, <>users, <>templates, <>notifications, executor per Priority
+[registerUser(), addTemplate(), onEvent(event), shutdown()]
+@I<NotificationChannel> - [send(address, message)]  EmailChannel, SmsChannel, PushChannel
+@ChannelFactory - [create(ChannelType)]
+@User - id, name, <>addresses, <>optedIn [optIn(), optOut()]
+@NotificationTemplate - body [render(values)]
+@Notification - id, userId, channel, message, priority, DeliveryStatus, attempts
+@DeliveryStatus - PENDING, RETRYING, SENT, FAILED
+@EventBus - <>listeners [subscribe(), publish()]
+@Event - EventType, userId, data, priority
+@OrderService - [shipOrder(), paymentFailed()] publishes events
+----------------------
+Strategy
+Factory
+Observer
+
+======================================================================
 
 
 
