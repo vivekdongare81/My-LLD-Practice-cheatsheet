@@ -2,6 +2,8 @@
 
 A curated list of system design case studies and class entities cheatsheet implemented with **Java**, focusing on OOP principles and design patterns
 
+**New: [Design Patterns Guide](design_patterns/README.md)**: SOLID, all 23 patterns with runnable demos, anti-patterns, architecture and the 90-minute machine-coding round, with 196 interview questions.
+
 ---
 
 ## 📋 Content
