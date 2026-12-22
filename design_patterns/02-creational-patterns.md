@@ -161,10 +161,10 @@ clone         SafeConfig -> blocked: singleton
 
 **In this repo:**
 - Double-checked locking **with** `volatile` (correct): [movie_ticket_booking_system](../src/main/java/com/lld/movie_ticket_booking_system/), [ride_sharing_system](../src/main/java/com/lld/ride_sharing_system/), [online_shopping_system](../src/main/java/com/lld/online_shopping_system/).
-- Double-checked locking **without** `volatile` (the classic bug, fix by adding `volatile`): [parking_lot](../src/main/java/com/lld/parking_lot/), [task_management_system](../src/main/java/com/lld/task_management_system/), [online_auction_system](../src/main/java/com/lld/online_auction_system/).
+- Double-checked locking that was first written **without** `volatile` (the classic bug) and fixed by adding it: [parking_lot](../src/main/java/com/lld/parking_lot/), [task_management_system](../src/main/java/com/lld/task_management_system/), [online_auction_system](../src/main/java/com/lld/online_auction_system/).
 - Holder idiom: [food_delivery_system](../src/main/java/com/lld/food_delivery_system/). Eager: [logging_framework](../src/main/java/com/lld/logging_framework/).
 - `synchronized getInstance()`: [vending_machine](../src/main/java/com/lld/vending_machine/), [hotel_management](../src/main/java/com/lld/hotel_management/), [car_rental_system](../src/main/java/com/lld/car_rental_system/), [splitwise](../src/main/java/com/lld/splitwise/), [library_management](../src/main/java/com/lld/library_management/) and more.
-- [coffee_vending_machine](../src/main/java/com/lld/coffee_vending_machine/): `getInstance()` returns `new CoffeeVendingMachine()` on every call, so it is not a singleton yet. A good exercise to fix.
+- [coffee_vending_machine](../src/main/java/com/lld/coffee_vending_machine/): `getInstance()` first returned `new CoffeeVendingMachine()` on every call, so it was not a singleton at all. It now uses double-checked locking with `volatile`.
 
 **Pitfalls:**
 - DCL without `volatile`: works on your laptop, fails rarely under load.

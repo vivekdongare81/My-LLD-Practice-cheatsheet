@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 public class TaskManager {
-  private static TaskManager instance;
+  private static volatile TaskManager instance;
   private final Map<String, User> users;
   private final Map<String, Task> tasks;
 
@@ -43,7 +43,7 @@ public class TaskManager {
   }
 
   public void assignSubTask(Task task, Task subTask) {
-    task.getSubtasks().add(task);
+    task.getSubtasks().add(subTask);
   }
 
   public void updateTaskStatus(String taskId, TaskStatus status) {

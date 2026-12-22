@@ -550,7 +550,7 @@ size of invoices = 200 KB
 
 **In this repo:**
 - [task_management_system](../src/main/java/com/lld/task_management_system/): `Task` holds `List<Task> subtasks`.
-- Note: `TaskManager.assignSubTask(task, subTask)` currently adds `task` to its own subtask list instead of `subTask`. That creates a cycle, and any recursive walk over it would never end. This is exactly the cycle pitfall below.
+- Note: `TaskManager.assignSubTask(task, subTask)` first added `task` to its own subtask list instead of `subTask` (now fixed). That created a cycle, so any recursive walk over it would never end. This is exactly the cycle pitfall below.
 
 **Pitfalls:**
 - Cycles (a folder inside itself, directly or deeper down) cause infinite recursion. The demo only blocks the direct case; a full check walks up the parents.

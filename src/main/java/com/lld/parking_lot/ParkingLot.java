@@ -10,7 +10,7 @@ import com.lld.parking_lot.vehicle.Vehicle;
 
 // Double Lock SINGLETON
 public class ParkingLot {
-  private static ParkingLot parkingLot;
+  private static volatile ParkingLot parkingLot;
   private List<ParkingLevel> parkingLevels;
   private Map<String, Ticket> activeTickets;
   private FeeStrategyContext feeStratContext;

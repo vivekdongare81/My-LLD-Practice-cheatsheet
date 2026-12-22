@@ -10,7 +10,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class AuctionSystem {
-  private static AuctionSystem instance;
+  private static volatile AuctionSystem instance;
   private final Map<String, User> users;
   private final Map<String, AuctionListing> auctions;
   private final ScheduledExecutorService scheduledExecutorService;

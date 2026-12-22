@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class CoffeeVendingMachine {
-  private static CoffeeVendingMachine instance;
+  private static volatile CoffeeVendingMachine instance;
   private final Map<String, CoffeeRecipe> recipes;
   private final IngredientStore inventory;
   private final PaymentProcessor paymentProcessor;
@@ -20,7 +20,14 @@ public class CoffeeVendingMachine {
 
   public static CoffeeVendingMachine getInstance() {
     // double lock instance
-    return new CoffeeVendingMachine();
+    if (instance == null) {
+      synchronized (CoffeeVendingMachine.class) {
+        if (instance == null) {
+          instance = new CoffeeVendingMachine();
+        }
+      }
+    }
+    return instance;
   }
 
   private void addDefaultRecipes() {
